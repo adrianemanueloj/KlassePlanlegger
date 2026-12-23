@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="nb">
 <head>
-<meta name="kp-build" content="2026-12-10c">
+<meta name="kp-build" content="2026-12-24a">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Klasseplanlegger</title>
@@ -202,6 +202,7 @@ details.fold{margin:14px 0;border-top:1px solid var(--line)}details.fold>summary
 .mini{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 10px 6px 12px;margin-bottom:4px;border-radius:10px;background:var(--card);box-shadow:0 1px 0 var(--line),inset 3px 0 0 var(--c);font-size:14px}
 .mini .qchk{width:26px;height:26px;min-height:26px;background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/80% no-repeat}
 .mt{color:var(--mute);text-decoration:line-through;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt.was{text-decoration:none;background:none;font:inherit;min-height:32px;padding:0;text-align:left}
 .md{font-size:12px;color:var(--mute);white-space:nowrap}.md .chip{font-size:11px;padding:1px 8px}
 @media(max-width:480px){.md .chip{display:none}}
 .hometip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--paper);border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:inset 0 0 0 2px var(--line)}
@@ -324,7 +325,7 @@ const EXTRA=['#5b6ee0','#13a1c9','#9a6b3f','#b8612e','#3a9d5d'];
 const col=s=>{const k=String(s||'').toLowerCase();for(const[p,c]of PAL)if(k.includes(p))return c;let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return k?EXTRA[h%EXTRA.length]:'#8a93a3'};
 const kind=t=>t.type==='test'||t.type==='project'?t.type:t.test?'test':'homework';
 const str=v=>typeof v==='string'?v:'';
-let selDay=iso(new Date()),questions=[],tasks=[],klass=[],settings={},schedule=null,db=null,U='',editing=null,openId=null;
+let selDay=iso(new Date()),shownDay=selDay,questions=[],tasks=[],klass=[],settings={},schedule=null,db=null,U='',editing=null,openId=null;
 
 function rank(a,b){
   const g=t=>{const n=left(t);return n!=null&&n<=0?-1:kind(t)==='test'&&t.due?0:t.due?1:2};
@@ -333,6 +334,8 @@ function rank(a,b){
   if(la!==lb&&la!=null&&lb!=null)return la-lb;
   return (Number(b.hard)||1)-(Number(a.hard)||1);
 }
+/* a test whose day has passed is over, not late: it moves to the done list by itself */
+const isOver=t=>kind(t)==='test'&&!t.done&&left(t)!=null&&left(t)<0;
 /* items with weekOnly: only the week is known; due is that week's Friday, shown as "uke N" */
 const wkOf=t=>t&&t.weekOnly&&parse(t.due)?week(parse(t.due)):0;
 const dueTxt=t=>wkOf(t)?'uke '+wkOf(t):fmt(t.due);
@@ -393,11 +396,11 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(
   const f=b.dataset.f,cur=arr(settings.show);let next=cur.includes(f)?cur.filter(x=>x!==f):[...cur,f];if(next.length===3)next=[];saveView({show:next})});
 /* done list: an item whose deadline (or done day) is a week or more ago disappears 30 min after it was ticked */
 /* done list: only things ticked off in the last 2 weeks (older items without doneAt: deadline in the last 2 weeks) */
-const doneDay=t=>{const da=Number(t.doneAt)||0;return da?new Date(da):parse(t.due)};
+const doneDay=t=>{const da=t.done?Number(t.doneAt)||0:0;return da?new Date(da):parse(t.due)};
 function showDone(t){const d=doneDay(t);return !!d&&(Date.now()-d.getTime())<14*DAY}
 function mini(t){const c=col(t.subject),d=doneDay(t);
-  return '<div class="mini" style="--c:'+c+'">'+(db?'<button class="qchk" data-done="'+esc(t.id)+'" aria-pressed="true" aria-label="Angre ferdig"></button>':'')
-   +'<span class="mt">'+esc(t.title)+'</span><span class="md"><span class="chip" style="--c:'+c+'">'+esc(t.subject||'Uten fag')+'</span>'+(d?' '+esc(d.getDate()+'. '+MO[d.getMonth()]):'')+'</span></div>'}
+  return '<div class="mini" style="--c:'+c+'">'+(db&&t.done?'<button class="qchk" data-done="'+esc(t.id)+'" aria-pressed="true" aria-label="Angre ferdig"></button>':'<span></span>')
+   +(t.done||!db?'<span class="mt">'+esc(t.title)+'</span>':'<button type="button" class="mt was" data-edit="'+esc(t.id)+'" title="Ble prøven flyttet? Trykk for å endre datoen">'+esc(t.title)+'</button>')+'<span class="md"><span class="chip" style="--c:'+c+'">'+esc(t.subject||'Uten fag')+'</span>'+(d?' '+esc(d.getDate()+'. '+MO[d.getMonth()]):'')+'</span></div>'}
 /* device + "make it an app" guide (drawn pictures of the real menus, numbered). Text is always Norwegian; menu names
    match the language the browser shows them in. On a Mac it stays until the planner runs as an app. */
 const UA=navigator.userAgent||'',IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/Android/.test(UA),
@@ -567,13 +570,15 @@ async function sync(){
   const imp=new Set(arr(settings.imported)),have=new Set(tasks.map(t=>t.from).filter(Boolean));
   const add=klass.filter(c=>fits(c)&&!imp.has(c.id)&&!have.has(c.id)&&!(left(c)!=null&&left(c)<0));
   const next=[...new Set([...imp,...have,...add.map(c=>c.id)])],{rm,up}=changes();
-  if(!add.length&&next.length===imp.size&&!rm.length&&!up.length)return;
+  /* removed because they no longer fit: forget them, so they come back if the person switches back */
+  const gone=new Set(tasks.filter(t=>rm.includes(t.id)).map(t=>t.from)),keep=next.filter(id=>!gone.has(id));
+  if(!add.length&&keep.length===imp.size&&!rm.length&&!up.length)return;
   syncing=true;let n=0;
   try{
     for(const c of add){await db.doc(U+'/tasks/c-'+c.id).set(fromClass(c));n++}
     for(const id of rm)await db.doc(U+'/tasks/'+id).delete();
     for(const[id,p]of up)await db.doc(U+'/tasks/'+id).update(p);
-    if(next.length!==imp.size){await db.doc(U+'/meta/settings').update({imported:next});settings={...settings,imported:next}}
+    if(keep.length!==imp.size||gone.size){await db.doc(U+'/meta/settings').update({imported:keep});settings={...settings,imported:keep}}
     if(n)toast(n===1?'1 ny oppgave lagt til fra ukeplanen':n+' nye oppgaver lagt til fra ukeplanen');
   }catch(e){fail('Kunne ikke oppdatere skoleoppgavene')}
   syncing=false;if(again){again=false;sync()}
@@ -584,14 +589,15 @@ function setupLine(){
   return settings.grade+'. trinn'+(settings.valgfag&&settings.valgfag!==NONE?' · '+settings.valgfag:'')+(settings.lang&&settings.lang!==NONE?' · '+settings.lang:'');
 }
 function render(){
-  const todo=tasks.filter(t=>!t.done&&!t.skip).sort(rank),done=tasks.filter(t=>t.done&&showDone(t)).sort((a,b)=>(doneDay(b)?.getTime()||0)-(doneDay(a)?.getTime()||0)),skip=tasks.filter(t=>t.skip&&!t.done);
+  const todo=tasks.filter(t=>!t.done&&!t.skip&&!isOver(t)).sort(rank),done=tasks.filter(t=>(t.done||(isOver(t)&&!t.skip))&&showDone(t)).sort((a,b)=>(doneDay(b)?.getTime()||0)-(doneDay(a)?.getTime()||0)),skip=tasks.filter(t=>t.skip&&!t.done);
   const t0=today(),mon=monday(),sun=new Date(mon);sun.setDate(mon.getDate()+6);
+  if(shownDay!==iso(t0)){if(selDay===shownDay)selDay=iso(t0);shownDay=iso(t0)}
   $('hd').textContent='Uke '+week(t0);
-  window.__kp={tasks,left,kind,parse,fmt};try{window.dispatchEvent(new CustomEvent('kp:render'))}catch(e){}
+  window.__kp={tasks:tasks.filter(t=>!isOver(t)),left,kind,parse,fmt};try{window.dispatchEvent(new CustomEvent('kp:render'))}catch(e){}
   renderBlocks(todo);
   $('done').innerHTML=done.length?done.map(mini).join(''):'<p class="empty">Ingenting ferdig de siste 2 ukene.</p>';$('doneSum').textContent='Ferdig ('+done.length+')';
   $('skip').innerHTML=skip.map(row).join('');$('skipSum').textContent='Ikke for meg ('+skip.length+')';$('skipBox').hidden=!skip.length;
-  const wkT=tasks.filter(x=>!x.skip&&x.due&&parse(x.due)>=mon&&parse(x.due)<=sun),wkD=wkT.filter(x=>x.done).length;
+  const wkT=tasks.filter(x=>!x.skip&&x.due&&parse(x.due)>=mon&&parse(x.due)<=sun),wkD=wkT.filter(x=>x.done||isOver(x)).length;
   $('progT').innerHTML='Frist denne uka: <b>'+wkD+' av '+wkT.length+'</b> ferdig';$('progB').style.width=(wkT.length?Math.round(wkD/wkT.length*100):0)+'%';
   let s='';for(let w=0;w<2;w++){s+='<p class="wk">Uke '+week(new Date(mon.getTime()+w*7*DAY))+(w===0?' · nå':'')+'</p><div class="strip">';
     for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+w*7+i);const k=iso(d);
@@ -602,7 +608,7 @@ function render(){
   $('strip').innerHTML=s;
   {const d=parse(selDay),list=tasks.filter(t=>t.due===selDay&&!t.skip&&!t.weekOnly).sort((a,b)=>(a.done-b.done)||rank(a,b));
    $('dayList').innerHTML='<h3 class="dh">'+esc(d?DAYF[d.getDay()]+' '+d.getDate()+'. '+MO[d.getMonth()]:'')+(selDay===iso(t0)?' · i dag':'')+'</h3>'
-     +(list.length?list.map(t=>t.done?mini(t):row(t)).join(''):'<p class="empty">Ingenting har frist denne dagen.</p>')}
+     +(list.length?list.map(t=>t.done||isOver(t)?mini(t):row(t)).join(''):'<p class="empty">Ingenting har frist denne dagen.</p>')}
   $('status').textContent=!db?'Laster…':[setupLine(),todo.length?todo.length+' ting å gjøre':'Ingenting igjen å gjøre',db.local?(db.ok()?'lagres i denne nettleseren':'kan ikke lagre i denne nettleseren'):'bare du ser denne'].filter(Boolean).join(' · ');
   $('banner').hidden=!db||!!settings.grade;
   $('appBar').hidden=!needDock();
@@ -666,7 +672,7 @@ $('f').addEventListener('submit',async e=>{
   const old=tasks.find(t=>t.id===editing)||{},lk=$('fLink').value.trim();
   const body={title:$('fTitle').value.trim(),subject:$('fSubject').value.trim(),due:$('fDue').value,hard:Number($('fHard').value),
     where:$('fWhere').value.trim(),notes:$('fNotes').value.trim(),type:$('fType').value,test:$('fType').value==='test',skip:$('fSkip').checked,done:!!old.done};
-  if(Array.isArray(old.practice))body.practice=old.practice;if(lk.startsWith('https://'))body.link=lk;if(old.from){body.from=old.from;body.edited=true}if(old.weekOnly&&body.due===old.due)body.weekOnly=true;
+  if(old.doneAt)body.doneAt=old.doneAt;if(Array.isArray(old.practice))body.practice=old.practice;if(lk.startsWith('https://'))body.link=lk;if(old.from){body.from=old.from;body.edited=true}if(old.weekOnly&&body.due===old.due)body.weekOnly=true;
   if(!body.title)return;close();
   try{await db.doc(U+'/tasks/'+(editing||'t'+Date.now().toString(36))).set(body)}catch(err){fail('Kunne ikke lagre')}
 });
@@ -703,6 +709,8 @@ function onKlass(list){klass=list.filter(c=>c&&typeof c.title==='string'&&typeof
 function localStore(){
   const KEY='klasseplanlegger-v1';let st={},ok=true;
   try{st=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){st={};ok=false}
+  /* another tab or window saved: take over its version, so this one doesn't write old data back */
+  addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{st=JSON.parse(e.newValue)||{}}catch(err){return}s.start()});
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st));ok=true}catch(e){ok=false}};
   const emit=k=>{if(k.startsWith('tasks/'))onTasks(Object.keys(st).filter(x=>x.startsWith('tasks/')).map(x=>({id:x.slice(6),...st[x]})));
     else if(k==='meta/questions')onQ(st[k]);else if(k==='meta/settings')onSet(st[k]);else if(k==='meta/schedule')onSch(st[k])};
@@ -746,7 +754,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()})
   dot.style.background='hsl('+(mine%360)+' 75% 50%)';
   dot.title='Versjon '+buildOf(document)+' ('+mine.toString(36)+')';
   document.body.appendChild(dot);
+  /* never reload over something the person is writing; the next check tries again */
+  const writing=()=>!!document.querySelector('.dlg.open,.ob.open')||!!document.getElementById('askIn')?.value.trim();
   async function check(){
+    if(writing())return;
     try{
       const url=location.pathname+'?nc='+Date.now();
       const html=await fetch(url,{cache:'no-store'}).then(r=>r.ok?r.text():'');
@@ -756,6 +767,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()})
       if(theirs!==mine){
         const k='kp-reloaded-'+theirs;
         if(sessionStorage.getItem(k))return;
+        if(writing())return;
         sessionStorage.setItem(k,'1');
         location.replace(location.pathname+'?v='+theirs.toString(36));
       }
